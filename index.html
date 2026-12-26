@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iBox Kendari · Executive Business Intelligence &amp; Reporting</title>
+  <meta name="description" content="Executive Business Intelligence &amp; Reporting Dashboard untuk iBox Lippo Plaza Kendari — analisis penjualan, ekosistem produk Apple, metode pembayaran, pencapaian target ERO, dan stok multi-cabang." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231D1D1F'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%23FFFFFF' font-family='-apple-system,sans-serif' font-size='14' font-weight='700'%3EiB%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Translucent Apple-Style Navigation Header -->
+  <header class="global-header" id="top-header">
+    <div class="header-inner">
+      <a href="#top" class="brand-link" id="brand-home-link" aria-label="iBox Business Intelligence Home">
+        <span class="brand-mark">iB</span>
+        <span>Business Intelligence</span>
+        <span class="brand-store-tag">iBox Lippo Plaza Kendari</span>
+      </a>
+
+      <nav class="main-nav" id="main-nav" aria-label="Primary Reporting Navigation">
+        <button type="button" class="nav-btn active" data-view="overview" id="nav-overview">Overview</button>
+        <button type="button" class="nav-btn" data-view="products" id="nav-products">Products</button>
+        <button type="button" class="nav-btn" data-view="payments" id="nav-payments">Payments</button>
+        <button type="button" class="nav-btn" data-view="team" id="nav-team">Team &amp; Targets</button>
+        <button type="button" class="nav-btn" data-view="inventory" id="nav-inventory">Inventory</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn-ghost" id="btn-sync-data" title="Tarik data terbaru dari Google Sheets">
+          <span class="sync-dot" id="header-sync-dot" aria-hidden="true"></span>
+          <svg id="sync-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span class="hide-sm" id="btn-sync-label">Refresh</span>
+        </button>
+
+        <button type="button" class="btn-primary" id="btn-export-csv" title="Ekspor tampilan laporan aktif ke CSV">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span class="hide-sm">Export CSV</span>
+        </button>
+
+        <button type="button" class="profile-trigger" id="btn-profile-info" aria-expanded="false" aria-controls="profile-popover">
+          <span class="profile-avatar">FP</span>
+          <span class="hide-sm" style="font-weight:500;">Fadlan P.</span>
+        </button>
+
+        <div class="profile-popover" id="profile-popover" hidden>
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px;">Fadlan Pyriel</div>
+          <div style="font-size:12px;color:var(--medium-gray);margin-bottom:12px;">Executive BI · PT. Data Citra Mandiri</div>
+          <div style="border-top:1px solid var(--light-gray);padding-top:10px;font-size:12px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;">
+              <span style="color:var(--medium-gray);">Mode Data</span>
+              <strong id="meta-source-name">Snapshot Bawaan</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+              <span style="color:var(--medium-gray);">Cabang Utama</span>
+              <strong>X089 · Kendari</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+              <span style="color:var(--medium-gray);">Baris Penjualan</span>
+              <strong class="tabular" id="meta-sales-count">6.039</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+              <span style="color:var(--medium-gray);">SKU Inventori</span>
+              <strong class="tabular" id="meta-stock-count">1.658</strong>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" id="btn-open-sync-from-profile" style="width:100%;justify-content:center;margin-top:12px;padding:8px 14px;">
+            Atur Live Sync (Apps Script)
+          </button>
+        </div>
+
+        <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Buka navigasi">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="7" x2="21" y2="7" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="17" x2="21" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-main">
+    <!-- Editorial Hero & Global Period Controls -->
+    <section class="hero-section" id="top">
+      <div class="container">
+        <p class="hero-eyebrow" id="view-eyebrow">PT. Data Citra Mandiri · iBox Lippo Plaza Kendari (X089)</p>
+        <div class="hero-header-grid">
+          <div data-parallax="0.06">
+            <h1 class="hero-title" id="view-headline">Business Performance.</h1>
+            <p class="hero-subtitle" id="view-subheadline">
+              Everything you need to understand your business performance, store velocity, and target execution, all in one place.
+            </p>
+          </div>
+          <div class="hero-meta">
+            <div class="active-period-badge" id="active-period-badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span id="active-period-text">1–25 Des 2026</span>
+            </div>
+            <div class="last-updated-text">
+              <span id="last-updated-text">Last updated: 26 Des 2026 · Snapshot "Dashboard 2"</span>
+              · <button type="button" id="btn-hero-sync-setup" style="appearance:none;border:0;background:none;padding:0;color:var(--accent-blue);font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;">Live Sync</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Period Filter Bar (Hidden only on static snapshot Inventory tab where Store filter replaces it) -->
+        <div class="filter-dock sync-target" id="global-filter-dock" aria-label="Filter Periode Laporan">
+          <div class="filter-row-top">
+            <div class="preset-strip" id="preset-strip" role="tablist" aria-label="Preset Periode Cepat">
+              <button type="button" class="preset-pill active" data-preset="2026-12">Des 2026 (MtD)</button>
+              <button type="button" class="preset-pill" data-preset="2026-11">Nov 2026</button>
+              <button type="button" class="preset-pill" data-preset="2026-10">Okt 2026</button>
+              <button type="button" class="preset-pill" data-preset="2026-Q4">Q4 2026</button>
+              <button type="button" class="preset-pill" data-preset="2026-Q3">Q3 2026</button>
+              <button type="button" class="preset-pill" data-preset="2026-ALL">Semua H2 2026</button>
+            </div>
+            <span style="font-size:12px;color:var(--medium-gray);" id="filter-record-summary" class="tabular">Memuat data...</span>
+          </div>
+
+          <div class="filter-controls-grid">
+            <div class="filter-field">
+              <label class="filter-label" for="filter-year">Tahun</label>
+              <select class="apple-select" id="filter-year">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+                <option value="ALL">Semua Tahun</option>
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label class="filter-label" for="filter-month">Bulan</label>
+              <select class="apple-select" id="filter-month">
+                <option value="ALL">Semua Bulan</option>
+                <option value="1">Januari</option>
+                <option value="2">Februari</option>
+                <option value="3">Maret</option>
+                <option value="4">April</option>
+                <option value="5">Mei</option>
+                <option value="6">Juni</option>
+                <option value="7">Juli</option>
+                <option value="8">Agustus</option>
+                <option value="9">September</option>
+                <option value="10">Oktober</option>
+                <option value="11">November</option>
+                <option value="12" selected>Desember</option>
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label class="filter-label" for="filter-date-start">Dari Tanggal</label>
+              <input type="date" class="apple-input tabular" id="filter-date-start" value="2026-12-01" />
+            </div>
+
+            <div class="filter-field">
+              <label class="filter-label" for="filter-date-end">Sampai Tanggal</label>
+              <input type="date" class="apple-input tabular" id="filter-date-end" value="2026-12-25" />
+            </div>
+
+            <div class="filter-field">
+              <label class="filter-label" for="filter-category">Kategori Produk</label>
+              <select class="apple-select" id="filter-category">
+                <option value="ALL">Semua Kategori</option>
+              </select>
+            </div>
+
+            <button type="button" class="btn-ghost" id="btn-reset-filters" style="height:36px;padding:0 16px;">Reset</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: OVERVIEW (APPLE EDITORIAL EXECUTIVE DASHBOARD)                -->
+    <!-- ===================================================================== -->
+    <div id="view-overview" class="view-pane">
+      <!-- Empty State when chosen period has 0 sales records -->
+      <section class="container" id="overview-empty" hidden style="padding-bottom:48px;">
+        <div class="empty-state">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#86868B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <h3>Tidak ada transaksi penjualan pada periode ini</h3>
+          <p>Data Sales di Dashboard 2 mencakup transaksi Juli hingga Desember 2026 (sementara Data Payment tersedia sejak November 2025). Silakan sesuaikan filter periode atau buka tab Payments.</p>
+          <div style="display:inline-flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <button type="button" class="btn-primary" id="btn-empty-reset">Kembali ke Des 2026 (MtD)</button>
+            <button type="button" class="btn-ghost" id="btn-empty-payments">Lihat Data Payment</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="overview-content">
+        <!-- 5 Core Executive KPI Cards -->
+        <section class="band-white" style="padding-top:8px;padding-bottom:48px;">
+          <div class="container">
+            <div class="kpi-grid sync-target" id="kpi-grid">
+              <!-- Populated dynamically with animated counters -->
+            </div>
+          </div>
+        </section>
+
+        <!-- Wide Chart Showcase: Revenue & Transaction Velocity -->
+        <section class="band-gray reveal">
+          <div class="container">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Revenue Trajectory</p>
+                <h2 class="section-title">Performance Velocity.</h2>
+                <p class="section-desc" id="trend-subtitle">Pergerakan omzet harian dan ritme transaksi sepanjang periode aktif.</p>
+              </div>
+              <div class="segmented" id="trend-metric-switch" role="tablist" aria-label="Metrik Grafik Utama">
+                <button type="button" class="seg-btn active" data-metric="gross">Gross Revenue</button>
+                <button type="button" class="seg-btn" data-metric="srp">SRP Value</button>
+                <button type="button" class="seg-btn" data-metric="tx">Transaksi</button>
+                <button type="button" class="seg-btn" data-metric="qty">Unit</button>
+              </div>
+            </div>
+
+            <div class="apple-card sync-target" style="padding:30px 28px 24px;">
+              <div class="chart-stage" id="main-trend-stage"></div>
+              <div class="stat-pair-row" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px;" id="trend-highlights"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Split Editorial Showcase: Apple Ecosystem & Category Composition -->
+        <section class="band-white reveal">
+          <div class="container">
+            <div class="split-showcase">
+              <div class="apple-card soft editorial-panel">
+                <div>
+                  <p class="section-eyebrow">Editorial Analysis</p>
+                  <h2 class="editorial-headline" id="editorial-insight-title">iPhone leads store revenue while ecosystem attach drives margin quality.</h2>
+                  <p class="editorial-copy" id="editorial-insight-body"></p>
+                </div>
+                <div class="stat-pair-row" id="editorial-insight-stats"></div>
+              </div>
+
+              <div class="apple-card sync-target">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:20px;">
+                  <div>
+                    <h3 style="font-size:18px;font-weight:600;letter-spacing:-0.02em;margin:0;">Category Revenue Mix</h3>
+                    <p style="font-size:12.5px;color:var(--medium-gray);margin:3px 0 0;">Kontribusi omzet per lini produk &amp; layanan</p>
+                  </div>
+                  <button type="button" class="btn-ghost" data-goto-view="products">Detail SKU →</button>
+                </div>
+                <div class="bar-list" id="overview-category-bars"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dark-Mode Premium Section: Store Target Run-Rate & ERO Executive Team -->
+        <section class="band-dark reveal">
+          <div class="container">
+            <div class="section-head" data-parallax="0.04">
+              <div>
+                <p class="section-eyebrow">Target &amp; Run-Rate Intelligence</p>
+                <h2 class="section-title">Built for Target Precision.</h2>
+                <p class="section-desc">Pemantauan pencapaian target bulanan store Rp 10,93 Miliar serta estimasi closing tim ERO aktif.</p>
+              </div>
+              <button type="button" class="btn-primary" data-goto-view="team">Buka Matriks Coaching →</button>
+            </div>
+
+            <div class="dark-kpi-banner" id="dark-target-summary"></div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <span style="font-size:13px;font-weight:600;color:#D2D2D7;">Active ERO Consultants · Klik kartu untuk rincian 11 KPI</span>
+              <span style="font-size:12px;color:#A1A1A6;" id="dark-ero-period-note"></span>
+            </div>
+            <div class="ero-grid" id="overview-ero-grid"></div>
+          </div>
+        </section>
+
+        <!-- Split Section: Payment Channels & Top Revenue Products -->
+        <section class="band-gray reveal">
+          <div class="container">
+            <div class="split-equal">
+              <div class="apple-card">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:20px;">
+                  <div>
+                    <p class="section-eyebrow" style="margin-bottom:3px;">Data Payment</p>
+                    <h3 style="font-size:19px;font-weight:600;letter-spacing:-0.02em;margin:0;">Payment Channel Mix</h3>
+                  </div>
+                  <button type="button" class="btn-ghost" data-goto-view="payments">Analisis Issuer →</button>
+                </div>
+                <div class="bar-list" id="overview-payment-bars"></div>
+              </div>
+
+              <div class="apple-card">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:20px;">
+                  <div>
+                    <p class="section-eyebrow" style="margin-bottom:3px;">Top Performers</p>
+                    <h3 style="font-size:19px;font-weight:600;letter-spacing:-0.02em;margin:0;">Highest Revenue SKUs</h3>
+                  </div>
+                  <button type="button" class="btn-ghost" data-goto-view="products">Semua Produk →</button>
+                </div>
+                <div class="bar-list" id="overview-top-products"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Minimalist Sortable & Searchable Sales Ledger -->
+        <section class="band-white reveal">
+          <div class="container">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Transaction Explorer</p>
+                <h2 class="section-title">Sales Ledger.</h2>
+                <p class="section-desc">Telusuri, cari, dan urutkan rincian transaksi POS secara instan.</p>
+              </div>
+            </div>
+
+            <div class="apple-card">
+              <div class="table-toolbar">
+                <div class="search-box">
+                  <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input type="search" id="ledger-search" placeholder="Cari nomor POS, nama produk, kategori, atau ERO..." aria-label="Cari transaksi penjualan" />
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <label for="ledger-page-size" style="font-size:12.5px;color:var(--medium-gray);">Baris:</label>
+                  <select id="ledger-page-size" class="apple-select" style="width:76px;height:34px;">
+                    <option value="10" selected>10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="apple-table" id="ledger-table">
+                  <thead>
+                    <tr>
+                      <th class="sortable" data-sort="dt">Tanggal <span class="sort-ind">↓</span></th>
+                      <th class="sortable" data-sort="pos">No. Invoice POS <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="product">Produk / Artikel <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="category">Kategori <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="ero">ERO <span class="sort-ind"></span></th>
+                      <th class="sortable num" data-sort="qty">Qty <span class="sort-ind"></span></th>
+                      <th class="sortable num" data-sort="srp">SRP <span class="sort-ind"></span></th>
+                      <th class="sortable num" data-sort="gross">Gross Revenue <span class="sort-ind"></span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="ledger-tbody"></tbody>
+                </table>
+              </div>
+
+              <div class="table-footer">
+                <span id="ledger-page-info" class="tabular"></span>
+                <div class="pager-btns">
+                  <button type="button" class="pager-btn" id="ledger-prev">Sebelumnya</button>
+                  <button type="button" class="pager-btn" id="ledger-next">Berikutnya</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: PRODUCTS & ECOSYSTEM ANALYTICS                                -->
+    <!-- ===================================================================== -->
+    <div id="view-products" class="view-pane" hidden>
+      <section class="band-gray" style="padding-top:36px;">
+        <div class="container">
+          <div class="split-equal" style="margin-bottom:28px;">
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Revenue by Category</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Perbandingan kontribusi omzet antar kategori produk</p>
+              <div id="products-col-chart"></div>
+            </div>
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Top Brands &amp; Ecosystem</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Performa brand utama berdasarkan Gross Revenue</p>
+              <div class="bar-list" id="products-brand-bars"></div>
+            </div>
+          </div>
+
+          <div class="apple-card">
+            <div class="table-toolbar">
+              <div>
+                <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0;">SKU Performance Ranking</h2>
+                <p style="font-size:12.5px;color:var(--medium-gray);margin:2px 0 0;">Agregasi unit terjual, harga rata-rata, dan kontribusi pendapatan per produk</p>
+              </div>
+              <div class="search-box">
+                <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="sku-search" placeholder="Cari SKU, brand, atau kategori..." aria-label="Cari SKU produk" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="apple-table" id="sku-table">
+                <thead>
+                  <tr>
+                    <th class="sortable" data-skusort="product">Nama Produk / SKU <span class="sort-ind"></span></th>
+                    <th class="sortable" data-skusort="brand">Brand <span class="sort-ind"></span></th>
+                    <th class="sortable" data-skusort="category">Kategori <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-skusort="tx">Invoice <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-skusort="qty">Unit Terjual <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-skusort="gross">Gross Revenue <span class="sort-ind">↓</span></th>
+                    <th class="sortable num" data-skusort="share">Share <span class="sort-ind"></span></th>
+                  </tr>
+                </thead>
+                <tbody id="sku-tbody"></tbody>
+              </table>
+            </div>
+            <div class="table-footer">
+              <span id="sku-page-info" class="tabular"></span>
+              <div class="pager-btns">
+                <button type="button" class="pager-btn" id="sku-prev">Sebelumnya</button>
+                <button type="button" class="pager-btn" id="sku-next">Berikutnya</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: PAYMENTS & FINANCING INTELLIGENCE                             -->
+    <!-- ===================================================================== -->
+    <div id="view-payments" class="view-pane" hidden>
+      <section class="band-white" style="padding-top:12px;padding-bottom:36px;">
+        <div class="container">
+          <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));" id="payment-kpi-grid"></div>
+        </div>
+      </section>
+
+      <section class="band-gray">
+        <div class="container">
+          <div class="split-equal" style="margin-bottom:28px;">
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Monthly Settlement Volume</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Tren pembayaran lintas periode (Nov 2025 – Des 2026 di Data Payment)</p>
+              <div id="payment-monthly-chart"></div>
+            </div>
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Channel Distribution</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Komposisi pembayaran berdasarkan instrumen utama pada periode aktif</p>
+              <div class="bar-list" id="payment-method-detail-bars"></div>
+            </div>
+          </div>
+
+          <div class="apple-card">
+            <div class="table-toolbar">
+              <div>
+                <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0;">Bank Issuers &amp; Financing Partners</h2>
+                <p style="font-size:12.5px;color:var(--medium-gray);margin:2px 0 0;">Rincian bank, QRIS acquirer, dan mitra pembiayaan pada periode aktif</p>
+              </div>
+              <div class="search-box">
+                <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="issuer-search" placeholder="Cari QRIS, BCA, BRI, Home Credit, Kredivo..." aria-label="Cari mitra pembayaran" />
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="apple-table" id="issuer-table">
+                <thead>
+                  <tr>
+                    <th class="sortable" data-isssort="issuer">Issuer / Mitra <span class="sort-ind"></span></th>
+                    <th class="sortable" data-isssort="method">Channel <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-isssort="tx">Transaksi <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-isssort="amount">Total Settlement <span class="sort-ind">↓</span></th>
+                    <th class="sortable num" data-isssort="avg">Rata-Rata / Tx <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-isssort="share">Share <span class="sort-ind"></span></th>
+                  </tr>
+                </thead>
+                <tbody id="issuer-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: TEAM, STORE TARGETS & COACHING MATRIX                         -->
+    <!-- ===================================================================== -->
+    <div id="view-team" class="view-pane" hidden>
+      <section class="band-gray" style="padding-top:36px;">
+        <div class="container">
+          <div class="apple-card" style="margin-bottom:28px;">
+            <div class="section-head" style="margin-bottom:20px;">
+              <div>
+                <p class="section-eyebrow">Store Target Matrix · Tab Target</p>
+                <h2 style="font-size:22px;font-weight:600;letter-spacing:-0.022em;margin:0;">10-KPI Store Achievement vs Target</h2>
+                <p style="font-size:13px;color:var(--medium-gray);margin:4px 0 0;">Realisasi periode terpilih dibandingkan target bulanan store per pilar KPI</p>
+              </div>
+            </div>
+            <div class="bar-list" id="store-kpi-target-bars"></div>
+          </div>
+
+          <div style="margin-bottom:16px;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <h2 style="font-size:22px;font-weight:600;letter-spacing:-0.022em;margin:0;">Select ERO Consultant</h2>
+            <span style="font-size:12.5px;color:var(--medium-gray);">Klik anggota tim untuk memeriksa pencapaian live &amp; matriks coaching</span>
+          </div>
+          <div class="ero-grid" id="team-ero-selector" style="margin-bottom:24px;"></div>
+
+          <div class="apple-card" id="ero-detail-card">
+            <!-- Populated dynamically with selected ERO's 11 KPI Breakdown & Live Period metrics -->
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 5: MULTI-STORE INVENTORY & STOCK HEALTH                          -->
+    <!-- ===================================================================== -->
+    <div id="view-inventory" class="view-pane" hidden>
+      <section class="band-white" style="padding-top:12px;padding-bottom:32px;">
+        <div class="container">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:24px;">
+            <div class="segmented" id="stock-store-switch" role="tablist" aria-label="Pilih Cabang Store">
+              <button type="button" class="seg-btn active" data-store="ALL">Semua Cabang (3)</button>
+              <button type="button" class="seg-btn" data-store="IBOX LIPPO PLAZA KENDARI">Lippo Plaza Kendari</button>
+              <button type="button" class="seg-btn" data-store="IBOX RUKO A H NASUTION KENDARI">Ruko A.H. Nasution</button>
+              <button type="button" class="seg-btn" data-store="IBOX LIPPO PLAZA BUTON">Lippo Plaza Buton</button>
+            </div>
+
+            <div class="segmented" id="stock-health-switch" role="tablist" aria-label="Filter Status Stok">
+              <button type="button" class="seg-btn active" data-health="ALL">Semua SKU</button>
+              <button type="button" class="seg-btn" data-health="LOW">Stok Menipis (≤ 2)</button>
+              <button type="button" class="seg-btn" data-health="RESERVED">Ada Reservasi ATP</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));" id="stock-kpi-grid"></div>
+        </div>
+      </section>
+
+      <section class="band-gray">
+        <div class="container">
+          <div class="split-equal" style="margin-bottom:28px;">
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Inventory by Product Division</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Jumlah unit Actual Inventory berdasarkan kelompok produk (MCH 2)</p>
+              <div class="bar-list" id="stock-division-bars"></div>
+            </div>
+            <div class="apple-card">
+              <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Top Brands in Stock</h2>
+              <p style="font-size:12.5px;color:var(--medium-gray);margin:0 0 18px;">Distribusi ketersediaan stok berdasarkan brand</p>
+              <div class="bar-list" id="stock-brand-bars"></div>
+            </div>
+          </div>
+
+          <div class="apple-card">
+            <div class="table-toolbar">
+              <div>
+                <h2 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0;">Multi-Store Stock Explorer</h2>
+                <p style="font-size:12.5px;color:var(--medium-gray);margin:2px 0 0;">Data inventori aktual, unrestricted, dan ATP reservation dari tab Stock</p>
+              </div>
+              <div class="search-box">
+                <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="stock-search" placeholder="Cari kode material, deskripsi SKU, atau brand..." aria-label="Cari inventori" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="apple-table" id="stock-table">
+                <thead>
+                  <tr>
+                    <th class="sortable" data-stsort="mat">Kode Material <span class="sort-ind"></span></th>
+                    <th class="sortable" data-stsort="desc">Deskripsi Produk <span class="sort-ind"></span></th>
+                    <th class="sortable" data-stsort="store">Cabang Store <span class="sort-ind"></span></th>
+                    <th class="sortable" data-stsort="cat">Divisi <span class="sort-ind"></span></th>
+                    <th class="sortable" data-stsort="brand">Brand <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-stsort="unres">Unrestricted <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-stsort="res">Reservasi ATP <span class="sort-ind"></span></th>
+                    <th class="sortable num" data-stsort="actual">Actual Stock <span class="sort-ind">↓</span></th>
+                  </tr>
+                </thead>
+                <tbody id="stock-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="table-footer">
+              <span id="stock-page-info" class="tabular"></span>
+              <div class="pager-btns">
+                <button type="button" class="pager-btn" id="stock-prev">Sebelumnya</button>
+                <button type="button" class="pager-btn" id="stock-next">Berikutnya</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Google Sheets Apps Script Live Sync Modal -->
+  <div class="modal-backdrop" id="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title" hidden>
+    <div class="sync-modal-card">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;">
+        <div>
+          <h2 id="sync-modal-title" style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0 0 4px;">Google Sheets Live Sync</h2>
+          <p style="font-size:13px;color:var(--medium-gray);margin:0;">Hubungkan URL Web App dari <code>apps_script/Code.gs</code> agar tombol <strong>Refresh</strong> menarik data harian langsung dari spreadsheet <strong>Dashboard 2</strong>.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="filter-field">
+          <label class="filter-label" for="input-apps-script-url">Apps Script Web App URL (berakhiran /exec)</label>
+          <input type="url" class="apple-input" id="input-apps-script-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+        </div>
+
+        <div class="filter-field">
+          <label class="filter-label" for="input-apps-script-token">Access Token (Opsional — isi hanya jika ACCESS_TOKEN diatur di Code.gs)</label>
+          <input type="password" class="apple-input" id="input-apps-script-token" placeholder="Kosongkan secara default" autocomplete="off" />
+        </div>
+      </div>
+
+      <details style="margin-top:14px;background:var(--soft-gray);border-radius:12px;padding:10px 13px;font-size:12px;color:var(--subtle-gray);">
+        <summary style="cursor:pointer;font-weight:600;color:var(--apple-black);">Panduan pasang 1 menit di Google Sheets</summary>
+        <ol style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+          <li>Buka spreadsheet <strong>Dashboard 2</strong> → klik <strong>Extensions → Apps Script</strong>.</li>
+          <li>Tempel isi file <code>apps_script/Code.gs</code> dari repositori ini, lalu simpan.</li>
+          <li>Klik <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+          <li>Salin URL Web App (<code>.../exec</code>) ke kolom di atas lalu klik <strong>Simpan &amp; Sinkronkan</strong>.</li>
+        </ol>
+      </details>
+
+      <div class="sync-feedback" id="sync-feedback" hidden></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap;">
+        <div>
+          <button type="button" class="btn-ghost" id="btn-disconnect-sync" style="color:var(--viz-red);" hidden>Putuskan URL</button>
+        </div>
+        <div style="display:inline-flex;gap:8px;">
+          <button type="button" class="btn-ghost" id="btn-close-sync-modal">Tutup</button>
+          <button type="button" class="btn-primary" id="btn-save-sync">Simpan &amp; Sinkronkan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Floating Interactive Chart Tooltip -->
+  <div class="chart-tooltip" id="chart-tooltip" role="tooltip" aria-hidden="true"></div>
+
+  <footer class="apple-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--apple-black);">iBox Lippo Plaza Kendari · Executive BI Platform</strong>
+        <span> — Powered by Google Sheets "Dashboard 2" (PT. Data Citra Mandiri).</span>
+      </div>
+      <div>Data Sales · Data Payment · Target · Breakdown · Staff · Stock</div>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

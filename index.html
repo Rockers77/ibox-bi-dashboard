@@ -279,9 +279,21 @@
 
             <div class="dark-kpi-banner" id="dark-target-summary"></div>
 
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-              <span style="font-size:13px;font-weight:600;color:#D2D2D7;">Active ERO Consultants · Klik kartu untuk rincian 11 KPI</span>
-              <span style="font-size:12px;color:#A1A1A6;" id="dark-ero-period-note"></span>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
+              <div>
+                <div style="font-size:13.5px;font-weight:600;color:#FFFFFF;">Staff Leaderboard · Active ERO Consultants</div>
+                <div style="font-size:12px;color:#A1A1A6;margin-top:2px;" id="dark-ero-period-note"></div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <div class="segmented dark" id="overview-staff-mode" role="tablist" aria-label="Mode Urutan Staff Overview">
+                  <button type="button" class="seg-btn active" data-staffmode="period">Periode Aktif</button>
+                  <button type="button" class="seg-btn" data-staffmode="week">Per Minggu</button>
+                </div>
+                <div class="dark-week-controls" id="overview-week-controls" style="display:inline-flex;align-items:center;gap:6px;" hidden>
+                  <select class="apple-select dark tabular" id="overview-week-year" aria-label="Tahun Minggu Leaderboard"></select>
+                  <select class="apple-select dark tabular" id="overview-week-select" aria-label="Pilih Minggu Leaderboard"></select>
+                </div>
+              </div>
             </div>
             <div class="ero-grid" id="overview-ero-grid"></div>
           </div>
@@ -515,14 +527,38 @@
             <div class="bar-list" id="store-kpi-target-bars"></div>
           </div>
 
-          <div style="margin-bottom:16px;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <h2 style="font-size:22px;font-weight:600;letter-spacing:-0.022em;margin:0;">Select ERO Consultant</h2>
-            <span style="font-size:12.5px;color:var(--medium-gray);">Klik anggota tim untuk memeriksa pencapaian live &amp; matriks coaching</span>
+          <div class="apple-card" id="team-leaderboard-card" style="margin-bottom:24px;">
+            <div class="section-head" style="margin-bottom:18px;">
+              <div>
+                <p class="section-eyebrow">Staff Leaderboard · Urutan Performa ERO</p>
+                <h2 style="font-size:22px;font-weight:600;letter-spacing:-0.022em;margin:0;">ERO Performance Ranking</h2>
+                <p style="font-size:13px;color:var(--medium-gray);margin:4px 0 0;" id="team-lb-subtitle">Klik baris staff untuk memeriksa rincian 11 KPI di bawah</p>
+              </div>
+              <div class="segmented" id="team-staff-mode" role="tablist" aria-label="Mode Urutan Staff Leaderboard">
+                <button type="button" class="seg-btn active" data-staffmode="period">Periode Aktif</button>
+                <button type="button" class="seg-btn" data-staffmode="week">Per Minggu</button>
+              </div>
+            </div>
+
+            <div class="week-filter-bar" id="team-week-dock" hidden>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12px;font-weight:600;color:var(--medium-gray);">Tahun:</span>
+                <div class="segmented" id="team-year-pills" style="background:var(--pure-white);" role="tablist" aria-label="Pilih Tahun Minggu"></div>
+              </div>
+
+              <div class="week-pill-strip" id="team-week-pills" role="tablist" aria-label="Toggle Cepat Minggu"></div>
+
+              <div style="display:flex;align-items:center;gap:6px;">
+                <label for="team-week-select" style="font-size:12px;color:var(--medium-gray);white-space:nowrap;">Semua Minggu:</label>
+                <select class="apple-select tabular" id="team-week-select" style="height:32px;width:auto;font-size:12.5px;border-radius:980px;"></select>
+              </div>
+            </div>
+
+            <div class="leaderboard-list" id="team-leaderboard-list"></div>
           </div>
-          <div class="ero-grid" id="team-ero-selector" style="margin-bottom:24px;"></div>
 
           <div class="apple-card" id="ero-detail-card">
-            <!-- Populated dynamically with selected ERO's 11 KPI Breakdown & Live Period metrics -->
+            <!-- Populated dynamically with selected ERO's 11 KPI Breakdown & Live Period/Weekly metrics -->
           </div>
         </div>
       </section>

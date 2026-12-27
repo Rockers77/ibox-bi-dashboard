@@ -66,6 +66,9 @@
     category: "ALL",
     trendMetric: "gross",
     selectedEro: (DB.staff[0] && DB.staff[0].name) || "Ayu Andira",
+    staffBoardMode: "period", // "period" | "week"
+    staffWeekYear: 2026,
+    staffWeekKey: "",
     // Ledger table
     ledgerSearch: "",
     ledgerSort: "dt",
@@ -94,7 +97,8 @@
     lastSalesFiltered: [],
     lastSkuList: [],
     lastIssuerList: [],
-    lastStockList: []
+    lastStockList: [],
+    lastStaffBoard: []
   };
 
   /* ======================== FORMATTING & DATE HELPERS ======================== */
@@ -943,6 +947,294 @@
     renderLedgerTable();
   }
 
+  /* ======================== ISO WEEK-YEAR & STAFF LEADERBOARD ENGINE ======================== */
+  function getIsoWeekInfo(dtInt) {
+    const d = intToDateObj(dtInt);
+    const dayNum = d.getUTCDay() || 7; // Mon=1..Sun=7
+    const thu = new Date(d.getTime() + (4 - dayNum) * 86400000);
+    const isoYear = thu.getUTCFullYear();
+    const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+    const isoWeek = Math.ceil((((thu - yearStart) / 86400000) + 1) / 7);
+    const mon = new Date(d.getTime() - (dayNum - 1) * 86400000);
+    const sun = new Date(mon.getTime() + 6 * 86400000);
+    const startInt = dateObjToInt(mon);
+    const endInt = dateObjToInt(sun);
+    const wPad = String(isoWeek).padStart(2, "0");
+    return {
+      isoYear,
+      isoWeek,
+      sortNum: isoYear * 100 + isoWeek,
+      key: `${isoYear}-W${wPad}`,
+      shortLabel: `${isoYear} · W${wPad}`,
+      startInt,
+      endInt,
+      rangeLabel: fmtRangeLabel(startInt, endInt),
+      fullLabel: `${isoYear} · W${wPad} (${fmtRangeLabel(startInt, endInt)})`
+    };
+  }
+
+  function buildWeekCatalog() {
+    const weekMap = new Map();
+    let latestDataWeek = null;
+
+    for (let i = 0; i < DB.sales.rows.length; i++) {
+      const dt = DB.sales.rows[i][0];
+      const info = getIsoWeekInfo(dt);
+      if (!weekMap.has(info.key)) {
+        info.hasData = true;
+        weekMap.set(info.key, info);
+      }
+      if (!latestDataWeek || info.sortNum > latestDataWeek.sortNum) {
+        latestDataWeek = info;
+      }
+    }
+
+    // Seed upcoming transition weeks across year turn (e.g., 2026-W53 and early 2027-W01..W04) so next year is selectable without collision
+    const anchorDate = intToDateObj(DB.meta.latestSalesDate || 20261226);
+    for (let step = 1; step <= 5; step++) {
+      const futureDt = dateObjToInt(new Date(anchorDate.getTime() + step * 7 * 86400000));
+      const fInfo = getIsoWeekInfo(futureDt);
+      if (!weekMap.has(fInfo.key)) {
+        fInfo.hasData = false;
+        weekMap.set(fInfo.key, fInfo);
+      }
+    }
+
+    const allWeeks = Array.from(weekMap.values()).sort((a, b) => a.sortNum - b.sortNum);
+    const byYear = new Map();
+    allWeeks.forEach((w) => {
+      if (!byYear.has(w.isoYear)) byYear.set(w.isoYear, []);
+      byYear.get(w.isoYear).push(w);
+    });
+
+    const years = Array.from(byYear.keys()).sort((a, b) => a - b);
+    const defaultWeek = latestDataWeek || allWeeks[allWeeks.length - 1];
+
+    if (!state.staffWeekKey || !weekMap.has(state.staffWeekKey)) {
+      if (defaultWeek) {
+        state.staffWeekKey = defaultWeek.key;
+        state.staffWeekYear = defaultWeek.isoYear;
+      }
+    } else {
+      state.staffWeekYear = weekMap.get(state.staffWeekKey).isoYear;
+    }
+
+    return { weekMap, byYear, years, defaultWeek };
+  }
+
+  function computeStaffBoardContext(periodSalesRows, periodTargetInfo) {
+    const catalog = buildWeekCatalog();
+    const S = DB.sales;
+    const isWeek = state.staffBoardMode === "week";
+
+    let activeRows = periodSalesRows;
+    let scopeLabel = `Periode Aktif: ${fmtRangeLabel(state.startInt, state.endInt)}`;
+    let targetScaleMonths = periodTargetInfo.monthsSpan;
+    let targetDayFraction = 1;
+    let runRateFactor = periodTargetInfo.runRateFactor;
+    let prevWeekGrossByEro = null;
+    let prevWeekShortLabel = "";
+    let activeWeekObj = null;
+
+    if (isWeek) {
+      activeWeekObj = catalog.weekMap.get(state.staffWeekKey) || catalog.defaultWeek;
+      activeRows = filterSalesRows(activeWeekObj.startInt, activeWeekObj.endInt, state.category);
+      scopeLabel = `Mingguan: ${activeWeekObj.fullLabel}`;
+
+      // Prorate monthly staff target to a 7-day week based on midpoint month length
+      const midObj = new Date(intToDateObj(activeWeekObj.startInt).getTime() + 3 * 86400000);
+      const dim = daysInMonth(midObj.getUTCFullYear(), midObj.getUTCMonth() + 1);
+      targetScaleMonths = 1;
+      targetDayFraction = 7 / dim;
+
+      const latestSales = DB.meta.latestSalesDate || activeWeekObj.endInt;
+      if (latestSales >= activeWeekObj.startInt && latestSales < activeWeekObj.endInt) {
+        const elapsed = daysBetweenInclusive(activeWeekObj.startInt, latestSales);
+        runRateFactor = 7 / Math.max(1, elapsed);
+      } else {
+        runRateFactor = 1;
+      }
+
+      // Compute preceding ISO week for Week-over-Week (WoW) delta
+      const prevMonObj = new Date(intToDateObj(activeWeekObj.startInt).getTime() - 7 * 86400000);
+      const prevInfo = getIsoWeekInfo(dateObjToInt(prevMonObj));
+      prevWeekShortLabel = prevInfo.shortLabel;
+      const prevRows = filterSalesRows(prevInfo.startInt, prevInfo.endInt, state.category);
+      prevWeekGrossByEro = new Map();
+      for (let i = 0; i < prevRows.length; i++) {
+        const r = prevRows[i];
+        const eName = S.eros[r[2]];
+        prevWeekGrossByEro.set(eName, (prevWeekGrossByEro.get(eName) || 0) + r[10]);
+      }
+    }
+
+    // Aggregate per ERO (revenue, invoices, units, and per-KPI breakdown)
+    const eroStats = new Map();
+    const eroKpiActual = new Map();
+    for (let i = 0; i < activeRows.length; i++) {
+      const r = activeRows[i];
+      const ero = S.eros[r[2]];
+      const kpi = S.kpis[r[6]];
+      const qty = r[7], gross = r[10];
+
+      let st = eroStats.get(ero);
+      if (!st) {
+        st = { gross: 0, qty: 0, posSet: new Set() };
+        eroStats.set(ero, st);
+      }
+      st.gross += gross;
+      st.qty += qty;
+      st.posSet.add(r[1]);
+
+      if (!eroKpiActual.has(ero)) eroKpiActual.set(ero, new Map());
+      const em = eroKpiActual.get(ero);
+      const curK = em.get(kpi) || { gross: 0, qty: 0 };
+      curK.gross += gross;
+      curK.qty += qty;
+      em.set(kpi, curK);
+
+      const totK = em.get("Overall") || { gross: 0, qty: 0 };
+      totK.gross += gross;
+      totK.qty += qty;
+      em.set("Overall", totK);
+    }
+
+    const totalTeamGross = DB.staff.reduce((sum, s) => sum + ((eroStats.get(s.name) && eroStats.get(s.name).gross) || 0), 0);
+
+    const ranked = DB.staff.map((st) => {
+      const stat = eroStats.get(st.name) || { gross: 0, qty: 0, posSet: new Set() };
+      const baseTarget = (DB.targets.byStaff[st.name] && DB.targets.byStaff[st.name].Overall) || 2000000000;
+      const scaledTarget = baseTarget * targetScaleMonths * targetDayFraction;
+      const targetPct = scaledTarget > 0 ? (stat.gross / scaledTarget) * 100 : 0;
+      const estPct = targetPct * runRateFactor;
+      const teamShare = totalTeamGross > 0 ? (stat.gross / totalTeamGross) * 100 : 0;
+      const prevGross = prevWeekGrossByEro ? (prevWeekGrossByEro.get(st.name) || 0) : 0;
+      const wowDelta = prevWeekGrossByEro ? calcPctDelta(stat.gross, prevGross) : 0;
+
+      return {
+        nik: st.nik,
+        name: st.name,
+        role: st.role,
+        avatar: st.avatar,
+        gross: stat.gross,
+        tx: stat.posSet.size,
+        qty: stat.qty,
+        scaledTarget,
+        targetPct,
+        estPct,
+        teamShare,
+        prevGross,
+        wowDelta,
+        hasPrevWeek: prevGross > 0
+      };
+    });
+
+    ranked.sort((a, b) => (b.gross - a.gross) || (b.tx - a.tx) || (b.qty - a.qty) || a.name.localeCompare(b.name, "id"));
+    ranked.forEach((item, idx) => { item.rank = idx + 1; });
+    state.lastStaffBoard = ranked;
+
+    return {
+      isWeek,
+      catalog,
+      activeWeekObj,
+      scopeLabel,
+      prevWeekShortLabel,
+      targetScaleMonths,
+      targetDayFraction,
+      runRateFactor,
+      ranked,
+      eroKpiActual,
+      totalTeamGross
+    };
+  }
+
+  function syncStaffBoardControls(catalog) {
+    const isWeek = state.staffBoardMode === "week";
+
+    document.querySelectorAll("#overview-staff-mode .seg-btn, #team-staff-mode .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-staffmode") === state.staffBoardMode);
+    });
+
+    const ovControls = document.getElementById("overview-week-controls");
+    const teamDock = document.getElementById("team-week-dock");
+    if (ovControls) ovControls.hidden = !isWeek;
+    if (teamDock) teamDock.hidden = !isWeek;
+    if (!isWeek) return;
+
+    const years = catalog.years;
+    const yearWeeks = (catalog.byYear.get(state.staffWeekYear) || []).slice().sort((a, b) => a.isoWeek - b.isoWeek);
+
+    // 1. Overview compact Year & Week selects
+    const ovYearEl = document.getElementById("overview-week-year");
+    const ovWeekEl = document.getElementById("overview-week-select");
+    if (ovYearEl) {
+      ovYearEl.innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join("");
+      ovYearEl.value = String(state.staffWeekYear);
+    }
+    if (ovWeekEl) {
+      ovWeekEl.innerHTML = yearWeeks
+        .slice()
+        .reverse()
+        .map((w) => `<option value="${w.key}">${escapeHTML(w.shortLabel)} · ${escapeHTML(w.rangeLabel)}</option>`)
+        .join("");
+      ovWeekEl.value = state.staffWeekKey;
+    }
+
+    // 2. Team view Year segmented toggle, Quick Week pills, and All Weeks select
+    const yearPillsEl = document.getElementById("team-year-pills");
+    if (yearPillsEl) {
+      yearPillsEl.innerHTML = years.map((y) =>
+        `<button type="button" class="seg-btn tabular ${y === state.staffWeekYear ? "active" : ""}" data-weekyear="${y}">${y}</button>`
+      ).join("");
+      yearPillsEl.querySelectorAll("[data-weekyear]").forEach((btn) => {
+        btn.addEventListener("click", () => selectStaffWeekYear(Number(btn.getAttribute("data-weekyear"))));
+      });
+    }
+
+    const weekPillsEl = document.getElementById("team-week-pills");
+    if (weekPillsEl) {
+      // Show up to 5 latest data weeks (or all weeks if <= 5) for 1-click weekly toggling
+      const dataWeeks = yearWeeks.filter((w) => w.hasData);
+      const quickSource = dataWeeks.length > 0 ? dataWeeks.slice(-5) : yearWeeks.slice(0, 5);
+      // Ensure currently selected week is visible in quick pills if from same year
+      if (!quickSource.some((w) => w.key === state.staffWeekKey)) {
+        const curW = yearWeeks.find((w) => w.key === state.staffWeekKey);
+        if (curW) quickSource.unshift(curW);
+      }
+      weekPillsEl.innerHTML = quickSource.map((w) =>
+        `<button type="button" class="preset-pill tabular ${w.key === state.staffWeekKey ? "active" : ""}" data-weekkey="${w.key}" title="${escapeHTML(w.fullLabel)}">${escapeHTML(w.shortLabel)}</button>`
+      ).join("");
+      weekPillsEl.querySelectorAll("[data-weekkey]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.staffWeekKey = btn.getAttribute("data-weekkey");
+          renderAll(false);
+        });
+      });
+    }
+
+    const teamWeekSel = document.getElementById("team-week-select");
+    if (teamWeekSel) {
+      teamWeekSel.innerHTML = yearWeeks
+        .slice()
+        .reverse()
+        .map((w) => `<option value="${w.key}">${escapeHTML(w.fullLabel)}${w.hasData ? "" : " · Belum ada data"}</option>`)
+        .join("");
+      teamWeekSel.value = state.staffWeekKey;
+    }
+  }
+
+  function selectStaffWeekYear(newYear) {
+    const catalog = buildWeekCatalog();
+    const list = catalog.byYear.get(newYear) || [];
+    state.staffWeekYear = newYear;
+    if (list.length > 0) {
+      const withData = list.filter((w) => w.hasData);
+      const pick = withData.length > 0 ? withData[withData.length - 1] : list[0];
+      state.staffWeekKey = pick.key;
+    }
+    renderAll(false);
+  }
+
   function renderDarkProTargetSection(salesRows, curSum, targetInfo) {
     const estClosing = curSum.gross * targetInfo.runRateFactor;
     const estPct = targetInfo.totalTarget > 0 ? (estClosing / targetInfo.totalTarget) * 100 : 0;
@@ -971,51 +1263,50 @@
       </div>
     `;
 
-    document.getElementById("dark-ero-period-note").textContent = `Periode: ${fmtRangeLabel(state.startInt, state.endInt)}`;
+    const ctx = computeStaffBoardContext(salesRows, targetInfo);
+    syncStaffBoardControls(ctx.catalog);
 
-    // Aggregate filtered sales by ERO name
-    const S = DB.sales;
-    const eroSales = new Map();
-    for (let i = 0; i < salesRows.length; i++) {
-      const r = salesRows[i];
-      const eName = S.eros[r[2]];
-      eroSales.set(eName, (eroSales.get(eName) || 0) + r[10]);
-    }
+    document.getElementById("dark-ero-period-note").textContent =
+      `${ctx.scopeLabel} · Klik kartu untuk rincian 11 KPI`;
 
     const eroGrid = document.getElementById("overview-ero-grid");
-    eroGrid.innerHTML = DB.staff.map((st) => {
-      const actual = eroSales.get(st.name) || 0;
-      const baseTarget = (DB.targets.byStaff[st.name] && DB.targets.byStaff[st.name].Overall) || 2000000000;
-      const scaledTarget = baseTarget * targetInfo.monthsSpan;
-      const pct = scaledTarget > 0 ? (actual / scaledTarget) * 100 : 0;
-      const est = pct * targetInfo.runRateFactor;
+    eroGrid.innerHTML = ctx.ranked.map((item) => {
+      const est = item.estPct;
       const statusCls = est >= 95 ? "achieve" : est >= 75 ? "push" : "kritis";
       const statusTxt = est >= 95 ? "On Track" : est >= 75 ? "Perlu Push" : "Fokus Push";
       const barColor = est >= 95 ? "#30A46C" : est >= 75 ? "#F5A623" : "#0071E3";
-      const initials = st.name.split(" ").slice(0, 2).map((w) => w[0]).join("");
+      const initials = item.name.split(" ").slice(0, 2).map((w) => w[0]).join("");
+      const rankCls = item.rank <= 3 ? `rank-${item.rank}` : "";
+      const subCompare = ctx.isWeek
+        ? (item.hasPrevWeek ? `WoW ${fmtPct(item.wowDelta, true)} vs ${ctx.prevWeekShortLabel}` : `${fmtNum(item.tx)} invoice · ${fmtNum(item.qty)} unit`)
+        : `Target ${fmtCompactIDR(item.scaledTarget)}`;
 
       return `
-        <article class="ero-card" data-select-ero="${escapeHTML(st.name)}" tabindex="0" role="button" aria-label="Lihat KPI ${escapeHTML(st.name)}">
+        <article class="ero-card" data-select-ero="${escapeHTML(item.name)}" tabindex="0" role="button" aria-label="Peringkat ${item.rank} ${escapeHTML(item.name)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="rank-badge tabular ${rankCls}">#${item.rank}</span>
+            <span style="font-size:11.5px;color:#A1A1A6;" class="tabular">${fmtNum(item.tx)} inv</span>
+          </div>
           <div class="ero-head">
-            ${st.avatar
-              ? `<img class="ero-photo" src="${st.avatar}" alt="${escapeHTML(st.name)}" />`
+            ${item.avatar
+              ? `<img class="ero-photo" src="${item.avatar}" alt="${escapeHTML(item.name)}" />`
               : `<div class="ero-photo" style="display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;">${escapeHTML(initials)}</div>`}
             <div style="min-width:0;">
-              <h3 class="ero-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(st.name)}</h3>
-              <p class="ero-role">${escapeHTML(st.role)}</p>
+              <h3 class="ero-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(item.name)}</h3>
+              <p class="ero-role">${escapeHTML(item.role)}</p>
             </div>
           </div>
           <div>
-            <div style="font-size:1.25rem;font-weight:700;letter-spacing:-0.025em;" class="tabular">${fmtCompactIDR(actual)}</div>
-            <div style="font-size:11.5px;color:#A1A1A6;margin-top:2px;" class="tabular">Target ${fmtCompactIDR(scaledTarget)}</div>
+            <div style="font-size:1.25rem;font-weight:700;letter-spacing:-0.025em;" class="tabular">${fmtCompactIDR(item.gross)}</div>
+            <div style="font-size:11.5px;color:#A1A1A6;margin-top:2px;" class="tabular">${escapeHTML(subCompare)}</div>
           </div>
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
-              <span class="tabular" style="font-weight:600;">${fmtPct(pct, false)}</span>
+              <span class="tabular" style="font-weight:600;">${fmtPct(item.targetPct, false)}</span>
               <span class="status-pill ${statusCls}">${statusTxt}</span>
             </div>
             <div class="bar-track" style="background:rgba(255,255,255,0.12);height:6px;">
-              <div class="bar-fill" style="width:${Math.min(100, Math.max(2, pct)).toFixed(1)}%;background:${barColor};"></div>
+              <div class="bar-fill" style="width:${Math.min(100, Math.max(2, item.targetPct)).toFixed(1)}%;background:${barColor};"></div>
             </div>
           </div>
         </article>
@@ -1386,30 +1677,13 @@
   function renderTeamView(salesRows, curSum, targetInfo) {
     const S = DB.sales;
     const kpiActual = new Map();
-    const eroKpiActual = new Map(); // eroName -> Map(kpi -> {gross, qty})
-
     for (let i = 0; i < salesRows.length; i++) {
       const r = salesRows[i];
-      const ero = S.eros[r[2]];
       const kpi = S.kpis[r[6]];
-      const qty = r[7], gross = r[10];
-
-      kpiActual.set(kpi, (kpiActual.get(kpi) || 0) + gross);
-
-      if (!eroKpiActual.has(ero)) eroKpiActual.set(ero, new Map());
-      const em = eroKpiActual.get(ero);
-      const curK = em.get(kpi) || { gross: 0, qty: 0 };
-      curK.gross += gross;
-      curK.qty += qty;
-      em.set(kpi, curK);
-
-      const totK = em.get("Overall") || { gross: 0, qty: 0 };
-      totK.gross += gross;
-      totK.qty += qty;
-      em.set("Overall", totK);
+      kpiActual.set(kpi, (kpiActual.get(kpi) || 0) + r[10]);
     }
 
-    // 10-KPI Store Target Bars
+    // 10-KPI Store Target Bars (reflects active global period filter)
     const storeBars = DB.targets.categories.map((tc) => {
       const scaledTarget = tc.target * targetInfo.monthsSpan;
       const actual = kpiActual.get(tc.category) || 0;
@@ -1429,33 +1703,62 @@
     });
     renderBarList("store-kpi-target-bars", storeBars, { maxValue: 100 });
 
-    // 5 ERO Selector Strip
-    const selectorEl = document.getElementById("team-ero-selector");
-    selectorEl.innerHTML = DB.staff.map((st) => {
-      const em = eroKpiActual.get(st.name) || new Map();
-      const actual = (em.get("Overall") && em.get("Overall").gross) || 0;
-      const tMonth = (DB.targets.byStaff[st.name] && DB.targets.byStaff[st.name].Overall) || 1;
-      const scaledT = tMonth * targetInfo.monthsSpan;
-      const pct = (actual / scaledT) * 100;
-      const isSel = st.name === state.selectedEro;
+    // Ranked Staff Leaderboard (Period or ISO Year-Week)
+    const ctx = computeStaffBoardContext(salesRows, targetInfo);
+    syncStaffBoardControls(ctx.catalog);
+
+    const subEl = document.getElementById("team-lb-subtitle");
+    if (subEl) {
+      subEl.textContent = `${ctx.scopeLabel} · Total Tim ${fmtCompactIDR(ctx.totalTeamGross)} · Klik baris staff untuk matriks 11 KPI`;
+    }
+
+    const maxGross = Math.max(...ctx.ranked.map((d) => d.gross), 1);
+    const lbListEl = document.getElementById("team-leaderboard-list");
+    lbListEl.innerHTML = ctx.ranked.map((item) => {
+      const isSel = item.name === state.selectedEro;
+      const rankCls = item.rank <= 3 ? `rank-${item.rank}` : "";
+      const barPct = item.gross > 0 ? Math.min(100, Math.max(3, (item.gross / maxGross) * 100)) : 0;
+      const barColor = item.rank === 1 ? "#0071E3" : item.rank === 2 ? "#30A46C" : "#86868B";
+      const initials = item.name.split(" ").slice(0, 2).map((w) => w[0]).join("");
+
+      const badgeHtml = ctx.isWeek
+        ? (item.hasPrevWeek
+            ? `${renderDeltaBadge(item.wowDelta)} <span style="font-size:11.5px;color:var(--medium-gray);">vs ${escapeHTML(ctx.prevWeekShortLabel)}</span>`
+            : `<span class="delta-badge neutral">Target Minggu ${fmtPct(item.targetPct, false)}</span>`)
+        : `<span class="delta-badge ${item.estPct >= 95 ? "up" : item.estPct >= 75 ? "neutral" : "down"}">${fmtPct(item.targetPct, false)} target</span>`;
+
       return `
-        <article class="ero-card ero-Card-Light ${isSel ? "selected" : ""}" data-team-ero="${escapeHTML(st.name)}" tabindex="0" role="button">
-          <div class="ero-head">
-            ${st.avatar ? `<img class="ero-photo" src="${st.avatar}" alt="${escapeHTML(st.name)}" style="border-color:var(--light-gray);" />` : ""}
+        <article class="leaderboard-row ${isSel ? "selected" : ""}" data-team-ero="${escapeHTML(item.name)}" tabindex="0" role="button" aria-label="Peringkat ${item.rank} ${escapeHTML(item.name)}">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+            <span class="rank-badge tabular ${rankCls}">#${item.rank}</span>
+            ${item.avatar
+              ? `<img class="ero-photo" src="${item.avatar}" alt="${escapeHTML(item.name)}" style="border-color:var(--light-gray);" />`
+              : `<div class="ero-photo" style="display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;color:#FFF;">${escapeHTML(initials)}</div>`}
             <div style="min-width:0;">
-              <h3 class="ero-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(st.name)}</h3>
-              <p class="ero-role">${escapeHTML(st.role)}</p>
+              <h3 class="ero-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(item.name)}</h3>
+              <p class="ero-role">${escapeHTML(item.role)} · <span class="tabular">${fmtNum(item.tx)} invoice (${fmtNum(item.qty)} unit)</span></p>
             </div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="tabular" style="font-weight:700;font-size:1.15rem;">${fmtCompactIDR(actual)}</span>
-            <span class="tabular" style="font-size:12px;font-weight:600;color:var(--accent-blue);">${fmtPct(pct, false)}</span>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--medium-gray);margin-bottom:5px;" class="tabular">
+              <span>Kontribusi Tim ${fmtPct(item.teamShare, false)}</span>
+              <span>Target ${fmtPct(item.targetPct, false)}</span>
+            </div>
+            <div class="bar-track" style="height:7px;">
+              <div class="bar-fill" style="width:${barPct.toFixed(1)}%;background:${barColor};"></div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+            <div class="tabular" style="font-size:1.18rem;font-weight:700;letter-spacing:-0.024em;">${fmtIDR(item.gross)}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${badgeHtml}</div>
           </div>
         </article>
       `;
     }).join("");
 
-    selectorEl.querySelectorAll("[data-team-ero]").forEach((el) => {
+    lbListEl.querySelectorAll("[data-team-ero]").forEach((el) => {
       const pick = () => {
         state.selectedEro = el.getAttribute("data-team-ero");
         renderTeamView(salesRows, curSum, targetInfo);
@@ -1466,11 +1769,12 @@
       });
     });
 
-    // Selected ERO Detail Matrix (combines live period actuals + Target sheet)
+    // Selected ERO 11-KPI Detail Matrix (automatically scoped to active Period or active ISO Year-Week)
     const selName = state.selectedEro;
     const selStaff = DB.staff.find((s) => s.name === selName) || DB.staff[0];
+    const selRankObj = ctx.ranked.find((r) => r.name === selName);
     const staffTargets = DB.targets.byStaff[selName] || {};
-    const em = eroKpiActual.get(selName) || new Map();
+    const em = ctx.eroKpiActual.get(selName) || new Map();
 
     const kpiRowsDef = [
       { key: "Overall", label: "OVERALL REVENUE", focus: "Store" },
@@ -1489,9 +1793,9 @@
     const iphoneQty = (em.get("iPhone") && em.get("iPhone").qty) || 0;
 
     const matrixHTML = kpiRowsDef.map((row) => {
-      const tVal = (staffTargets[row.key] || 0) * targetInfo.monthsSpan;
+      const tVal = (staffTargets[row.key] || 0) * ctx.targetScaleMonths * ctx.targetDayFraction;
       const actObj = em.get(row.key) || { gross: 0, qty: 0 };
-      const estClose = actObj.gross * targetInfo.runRateFactor;
+      const estClose = actObj.gross * ctx.runRateFactor;
       const estPct = tVal > 0 ? (estClose / tVal) * 100 : 0;
       const actPct = tVal > 0 ? (actObj.gross / tVal) * 100 : 0;
       const statusCls = estPct >= 99.5 ? "achieve" : estPct >= 75 ? "push" : "kritis";
@@ -1521,11 +1825,14 @@
         <div style="display:flex;align-items:center;gap:14px;">
           ${selStaff && selStaff.avatar ? `<img src="${selStaff.avatar}" alt="${escapeHTML(selName)}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:1px solid var(--light-gray);" />` : ""}
           <div>
-            <h3 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0;">${escapeHTML(selName)}</h3>
-            <p style="font-size:13px;color:var(--medium-gray);margin:2px 0 0;">NIK ${escapeHTML(selStaff ? selStaff.nik : "")} · ${escapeHTML(selStaff ? selStaff.role : "")} · Periode ${escapeHTML(fmtRangeLabel(state.startInt, state.endInt))}</p>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h3 style="font-size:20px;font-weight:600;letter-spacing:-0.02em;margin:0;">${escapeHTML(selName)}</h3>
+              ${selRankObj ? `<span class="rank-badge tabular ${selRankObj.rank <= 3 ? `rank-${selRankObj.rank}` : ""}">Rank #${selRankObj.rank}</span>` : ""}
+            </div>
+            <p style="font-size:13px;color:var(--medium-gray);margin:3px 0 0;">NIK ${escapeHTML(selStaff ? selStaff.nik : "")} · ${escapeHTML(selStaff ? selStaff.role : "")} · ${escapeHTML(ctx.scopeLabel)}</p>
           </div>
         </div>
-        <div style="font-size:12.5px;color:var(--medium-gray);">Angka dalam kurung pada kolom % menunjukkan proyeksi Run-Rate Closing</div>
+        <div style="font-size:12.5px;color:var(--medium-gray);">Target ${ctx.isWeek ? "mingguan dihitung proporsional 7 hari" : "mengikuti skala periode aktif"}</div>
       </div>
       <div class="table-wrap">
         <table class="apple-table">
@@ -1533,7 +1840,7 @@
             <tr>
               <th>Kategori / KPI</th>
               <th>Fokus</th>
-              <th class="num">Target Periode</th>
+              <th class="num">${ctx.isWeek ? "Target Mingguan" : "Target Periode"}</th>
               <th class="num">Realisasi Aktual</th>
               <th class="num">Qty</th>
               <th class="num">Attach Rate</th>
@@ -1805,8 +2112,12 @@
       headers = ["Issuer", "Channel", "Transaksi", "Total_Settlement_IDR", "Rata_Rata_IDR", "Share_Pct"];
       rows = state.lastIssuerList.map((i) => [i.issuer, i.method, i.tx, i.amount, Math.round(i.avg), i.share.toFixed(2)]);
     } else if (state.view === "team") {
-      headers = ["NIK", "Nama_ERO", "Posisi", "Target_Bulanan_IDR"];
-      rows = DB.staff.map((st) => [st.nik, st.name, st.role, (DB.targets.byStaff[st.name] && DB.targets.byStaff[st.name].Overall) || 0]);
+      const scopeTag = state.staffBoardMode === "week" ? state.staffWeekKey : `${state.startInt}_${state.endInt}`;
+      filename = `iBox_Staff_Leaderboard_${scopeTag}.csv`;
+      headers = ["Rank", "Scope", "NIK", "Nama_ERO", "Posisi", "Invoice_POS", "Unit_Terjual", "Gross_Revenue_IDR", "Target_Acuan_IDR", "Pencapaian_Pct", "Share_Tim_Pct"];
+      rows = state.lastStaffBoard.map((st) => [
+        st.rank, scopeTag, st.nik, st.name, st.role, st.tx, st.qty, st.gross, Math.round(st.scaledTarget), st.targetPct.toFixed(2), st.teamShare.toFixed(2)
+      ]);
     } else if (state.view === "inventory") {
       filename = `iBox_Inventory_${state.stockStore.replace(/\s+/g, "_")}.csv`;
       headers = ["Kode_Material", "Deskripsi", "Cabang", "Divisi", "Brand", "Unrestricted", "ATP_Reserved", "Actual_Stock"];
@@ -2010,6 +2321,7 @@
 
   function applyIncomingDatabase(newDb, statusText, animate) {
     const prevLatest = DB.meta.latestSalesDate || 20261225;
+    const prevLatestWeekKey = getIsoWeekInfo(prevLatest).key;
     DB = newDb;
     populateDynamicFilters();
 
@@ -2023,6 +2335,11 @@
       state.startInt = ly * 10000 + lm * 100 + 1;
       state.endInt = newLatest;
       state.preset = `${ly}-${String(lm).padStart(2, "0")}` === "2026-12" ? "2026-12" : "";
+    }
+    if (newLatest > prevLatest && (!state.staffWeekKey || state.staffWeekKey === prevLatestWeekKey)) {
+      const nw = getIsoWeekInfo(newLatest);
+      state.staffWeekKey = nw.key;
+      state.staffWeekYear = nw.isoYear;
     }
 
     if (DB.staff.length > 0 && !DB.staff.some((s) => s.name === state.selectedEro)) {
@@ -2340,6 +2657,30 @@
       state.stockPage++; renderStockTable();
     });
     bindSortHeaders("stock-table", "data-stsort", "stockSort", "stockAsc", "stockPage", renderStockTable);
+
+    // Staff Leaderboard Mode Toggle (Periode Aktif vs Per Minggu) & Year-Week Selectors
+    document.querySelectorAll("#overview-staff-mode .seg-btn, #team-staff-mode .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.staffBoardMode = btn.getAttribute("data-staffmode") || "period";
+        renderAll(false);
+      });
+    });
+
+    const ovYearSel = document.getElementById("overview-week-year");
+    if (ovYearSel) {
+      ovYearSel.addEventListener("change", (e) => selectStaffWeekYear(Number(e.target.value)));
+    }
+
+    const onWeekDropdownChange = (e) => {
+      state.staffWeekKey = e.target.value;
+      const parts = state.staffWeekKey.split("-W");
+      if (parts[0]) state.staffWeekYear = Number(parts[0]);
+      renderAll(false);
+    };
+    const ovWeekSel = document.getElementById("overview-week-select");
+    if (ovWeekSel) ovWeekSel.addEventListener("change", onWeekDropdownChange);
+    const teamWeekSel = document.getElementById("team-week-select");
+    if (teamWeekSel) teamWeekSel.addEventListener("change", onWeekDropdownChange);
 
     // Initial render
     syncFilterInputsFromState();
